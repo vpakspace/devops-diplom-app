@@ -49,7 +49,7 @@ spec:
           lifecycle:
             preStop:
               sleep:
-                seconds: 5 # даём балансировщику убрать под до остановки nginx
+                seconds: 5 # даём Traefik убрать под из балансировки до остановки nginx
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {memory: 64Mi}

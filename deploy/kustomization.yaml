@@ -13,4 +13,4 @@ resources:
 images:
   - name: diplom-app
     newName: cr.yandex/crpnfbpfueh722h37u8m/diplom-app
-    newTag: v1.0.0
+    newTag: v1.0.2
