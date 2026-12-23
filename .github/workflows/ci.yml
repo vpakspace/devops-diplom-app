@@ -1,0 +1,100 @@
+# Любой коммит: сборка, проверка контейнера, push образа sha-<коммит>.
+# Тег v1.2.3: тот же путь с меткой тега и деплой этого образа в кластер.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Релизы идут по очереди. У веток группа на коммит: иначе при частых push
+# ожидающий прогон отменялся бы и для части коммитов не было бы образа.
+concurrency:
+  group: ci-${{ github.ref_type == 'tag' && 'release' || github.sha }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: cr.yandex/${{ vars.YC_REGISTRY_ID }}/diplom-app
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Метка образа
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+            [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+              { echo "тег релиза должен быть вида v1.2.3" >&2; exit 1; }
+          else
+            version="sha-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Сборка образа
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker build --build-arg APP_VERSION="$VERSION" -t "$IMAGE:$VERSION" .
+
+      - name: Проверка контейнера до отправки в реестр
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker run -d --name app --read-only --tmpfs /tmp -p 8080:8080 "$IMAGE:$VERSION"
+          tests/smoke.sh http://127.0.0.1:8080 "$VERSION" || { docker logs app; exit 1; }
+
+      - name: Вход в Yandex Container Registry
+        env:
+          YC_CI_KEY: ${{ secrets.YC_CI_KEY }}
+        run: printf '%s' "$YC_CI_KEY" | docker login --username json_key --password-stdin cr.yandex
+
+      - name: Отправка образа
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker push "$IMAGE:$VERSION"
+
+  deploy:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: http://${{ vars.INGRESS_IP }}/
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      INGRESS_IP: ${{ vars.INGRESS_IP }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Пользователь деплоя: права только на объекты приложения в namespace app.
+      - name: kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          install -m 700 -d ~/.kube
+          install -m 600 /dev/null ~/.kube/config
+          printf '%s' "$KUBE_CONFIG" > ~/.kube/config
+
+      - name: Деплой в кластер
+        run: |
+          sed -i "s|newName: .*|newName: $IMAGE|; s|newTag: .*|newTag: $VERSION|" deploy/kustomization.yaml
+          kubectl apply -k deploy
+          kubectl -n app rollout status deployment/diplom-app --timeout=300s
+
+      - name: Проверка по публичному адресу
+        run: tests/smoke.sh "http://$INGRESS_IP" "$VERSION"
+
+      - name: Диагностика при сбое
+        if: failure()
+        run: |
+          kubectl -n app get deployment,pods,ingress -o wide || true
+          kubectl -n app describe deployment diplom-app || true

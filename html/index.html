@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Дипломное приложение</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+           font: 16px/1.6 system-ui, sans-serif; background: #f4f5f7; color: #1f2430; }
+    main { max-width: 36rem; margin: 1rem; padding: 2rem 2.5rem; background: #fff;
+           border-radius: 12px; box-shadow: 0 6px 24px rgba(20, 30, 60, .12); }
+    h1 { margin-top: 0; font-size: 1.5rem; }
+    code { padding: .1rem .4rem; border-radius: 6px; background: #eef0f4; }
+    .version { font-size: 2rem; font-weight: 700; color: #2457d6; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Дипломное приложение</h1>
+    <p>Статическая страница, которую отдаёт nginx из кластера Kubernetes в Yandex Cloud.</p>
+    <p>Версия образа:</p>
+    <p class="version">__APP_VERSION__</p>
+    <p>Служебные адреса: <code>/healthz</code> — проверка готовности, <code>/version</code> — версия.</p>
+  </main>
+</body>
+</html>

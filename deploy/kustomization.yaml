@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Namespace app и права деплоера создаёт репозиторий с конфигурацией кластера.
+namespace: app
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+# Пайплайн подставляет сюда тег релиза перед kubectl apply -k.
+images:
+  - name: diplom-app
+    newName: cr.yandex/crpnfbpfueh722h37u8m/diplom-app
+    newTag: v1.0.0

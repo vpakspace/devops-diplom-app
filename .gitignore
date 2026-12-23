@@ -1,0 +1,4 @@
+# Ключи и kubeconfig в репозиторий не попадают: они в секретах GitHub Actions
+*-key.json
+*kubeconfig*
+*.env
